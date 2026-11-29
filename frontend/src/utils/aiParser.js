@@ -1,5 +1,7 @@
+import { getStoredKeywords } from './aiKeywords';
+
 // Smart AI Parser untuk Input Suara & Teks Bahasa Indonesia
-// Menganalisis kalimat seperti: "bensin 32rb", "wifi 100rb", "gajian 1.5jt", "servis laptop 150k"
+// Menganalisis kalimat seperti: "bensin 32rb", "wifi 100rb", "gajian 1.5jt", "dtop 25rb"
 
 const KEYWORD_RULES = [
   // 1. ATURAN WIFI
@@ -278,46 +280,118 @@ export const parseSmartInput = (text, categoriesData = {}, currentBook = 'PRIBAD
   let detectedType = currentBook === 'PRIBADI' ? 'EXPENSE' : 'INCOME';
   let matchedCategory = '';
 
-  // Langkah A: Cari melalui kamus aturan kata kunci cerdas
-  for (const rule of KEYWORD_RULES) {
-    if (rule.keywords.some((kw) => raw.includes(kw))) {
-      detectedType = rule.type;
-      
-      // Cari nama kategori yang paling sesuai dari kategori riil di sistem
-      const targetPool = rule.type === 'INCOME' ? incomeCategories : expenseCategories;
-      
-      const foundInPool = targetPool.find((c) => {
-        const cLower = c.toLowerCase();
-        return rule.categoryKeywords.some((ckw) => cLower.includes(ckw));
-      });
+  const allCurrentCategories = [
+    ...incomeCategories.map(c => ({ name: c, type: 'INCOME' })),
+    ...expenseCategories.map(c => ({ name: c, type: 'EXPENSE' }))
+  ];
 
-      if (foundInPool) {
-        matchedCategory = foundInPool;
-      } else {
-        matchedCategory = rule.fallbackCategory;
+  // LANGKAH 1 (PRIORITAS UTAMA): Pencocokan Kamus Kata Kunci Kustom / Datasheet Pengguna
+  try {
+    const customKeywords = getStoredKeywords();
+    let customMatchFound = false;
+
+    for (const [catName, kwList] of Object.entries(customKeywords)) {
+      if (!Array.isArray(kwList) || kwList.length === 0) continue;
+      // Urutkan kata kunci dari yang terpanjang agar frasa spesifik didahulukan
+      const sortedKws = [...kwList].sort((a, b) => b.length - a.length);
+
+      for (const kw of sortedKws) {
+        const kwLower = kw.toLowerCase().trim();
+        if (!kwLower) continue;
+
+        if (raw.includes(kwLower)) {
+          // 1. Cek apakah catName persis ada di kategori database pengguna
+          const exactInPool = allCurrentCategories.find(c => c.name.toLowerCase() === catName.toLowerCase());
+          if (exactInPool) {
+            matchedCategory = exactInPool.name;
+            detectedType = exactInPool.type;
+            customMatchFound = true;
+            break;
+          }
+
+          // 2. Cek kecocokan fuzzy di pool kategori pengguna (misal: "makan & minum" vs "makan" atau "dtop")
+          const fuzzyInPool = allCurrentCategories.find(c => {
+            const cLow = c.name.toLowerCase();
+            return cLow.includes(catName.toLowerCase()) || 
+                   catName.toLowerCase().includes(cLow) ||
+                   cLow.includes(kwLower);
+          });
+
+          if (fuzzyInPool) {
+            matchedCategory = fuzzyInPool.name;
+            detectedType = fuzzyInPool.type;
+            customMatchFound = true;
+            break;
+          }
+
+          // 3. Jika belum ada di kategori database saat ini, gunakan catName
+          matchedCategory = catName;
+          const inExp = expenseCategories.some(c => c.toLowerCase() === catName.toLowerCase());
+          const inInc = incomeCategories.some(c => c.toLowerCase() === catName.toLowerCase());
+          if (inExp) detectedType = 'EXPENSE';
+          else if (inInc) detectedType = 'INCOME';
+          customMatchFound = true;
+          break;
+        }
       }
-      break;
+      if (customMatchFound) break;
     }
+  } catch (err) {
+    console.warn('Gagal membaca custom keywords:', err);
   }
 
-  // Langkah B: Jika belum cocok, cari langsung dari nama kategori aktif di database
-  if (!matchedCategory) {
-    // Cek di Pemasukan dulu
-    const foundIncome = incomeCategories.find((c) => raw.includes(c.toLowerCase()));
-    if (foundIncome) {
-      detectedType = 'INCOME';
-      matchedCategory = foundIncome;
+  // LANGKAH 2: Cari langsung kata yang cocok dengan nama kategori aktif di database pengguna
+  if (!matchedCategory && allCurrentCategories.length > 0) {
+    // A. Cocokan nama lengkap kategori
+    const fullMatch = allCurrentCategories.find(c => raw.includes(c.name.toLowerCase()));
+    if (fullMatch) {
+      matchedCategory = fullMatch.name;
+      detectedType = fullMatch.type;
     } else {
-      // Cek di Pengeluaran
-      const foundExpense = expenseCategories.find((c) => raw.includes(c.toLowerCase()));
-      if (foundExpense) {
-        detectedType = 'EXPENSE';
-        matchedCategory = foundExpense;
+      // B. Cocokan potongan kata kategori (misal kategori "makan & minum" dipecah -> "makan", "minum")
+      for (const catObj of allCurrentCategories) {
+        const words = catObj.name.toLowerCase().split(/[\s&,/]+/).filter(w => w.length >= 3);
+        if (words.some(w => raw.includes(w))) {
+          matchedCategory = catObj.name;
+          detectedType = catObj.type;
+          break;
+        }
       }
     }
   }
 
-  // Langkah C: Deteksi kata kerja umum jika belum ada tipe pasti
+  // LANGKAH 3: Cari melalui kamus aturan kata kunci umum (Fallback)
+  if (!matchedCategory) {
+    for (const rule of KEYWORD_RULES) {
+      if (rule.keywords.some((kw) => raw.includes(kw))) {
+        detectedType = rule.type;
+        
+        // Cari nama kategori yang paling sesuai dari kategori riil di sistem pengguna
+        const targetPool = rule.type === 'INCOME' ? incomeCategories : expenseCategories;
+        
+        const foundInPool = targetPool.find((c) => {
+          const cLower = c.toLowerCase();
+          return rule.categoryKeywords.some((ckw) => cLower.includes(ckw) || ckw.includes(cLower));
+        });
+
+        if (foundInPool) {
+          matchedCategory = foundInPool;
+        } else if (targetPool.length > 0) {
+          // Cari kategori pengguna yang mengandung kata kunci aturan
+          const partial = targetPool.find(c => {
+            const cLow = c.toLowerCase();
+            return rule.keywords.some(kw => cLow.includes(kw) || kw.includes(cLow));
+          });
+          matchedCategory = partial || targetPool[0];
+        } else {
+          matchedCategory = rule.fallbackCategory;
+        }
+        break;
+      }
+    }
+  }
+
+  // LANGKAH 4: Deteksi kata kerja umum jika belum ada tipe pasti
   if (!matchedCategory) {
     if (/gaji|pemasukan|terima|dapat|masuk|laba|untung|omset/i.test(raw)) {
       detectedType = 'INCOME';

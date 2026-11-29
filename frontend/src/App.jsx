@@ -15,6 +15,7 @@ import CalendarModal from './components/CalendarModal';
 import { getCurrentTheme, getStoredPribadiTheme, savePribadiTheme } from './utils/theme';
 import { getStoredFontSize, applyFontSize } from './utils/fontSize';
 import { initCategoryRealtime, fetchRemoteCategories } from './utils/categories';
+import { initKeywordsRealtime } from './utils/aiKeywords';
 
 export default function App() {
   const { user, profile, loading: authLoading, isOwner, isKasir, isTeknisi } = useAuth();
@@ -215,9 +216,10 @@ export default function App() {
     };
   }, [user, fetchData]);
 
-  // Sinkronisasi Kategori Realtime Ringan (WebSocket Broadcast + Database + Smart Auto-Sync)
+  // Sinkronisasi Kategori & Kamus Kata Kunci AI Realtime Ringan (WebSocket Broadcast + Database + Smart Auto-Sync)
   useEffect(() => {
     initCategoryRealtime();
+    initKeywordsRealtime();
   }, []);
 
   const handleAddIncome = () => {
