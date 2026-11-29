@@ -401,11 +401,10 @@ export const parseSmartInput = (text, categoriesData = {}, currentBook = 'PRIBAD
   }
 
   // Bersihkan teks untuk keterangan catatan (notes)
-  const cleanedNotes = raw
-    .replace(/\b(beli|bayar|ongkos|biaya|untuk|buat|ke|di|rp|tadi|kemarin)\b/gi, '')
-    .replace(/\d+/g, '')
-    .replace(/rp|rb|k|ribu|jt|juta/gi, '')
-    .replace(/[-+]/g, '')
+  const cleanedNotes = remainingText
+    .replace(/\b(beli|bayar|ongkos|biaya|untuk|buat|ke|di|tadi|kemarin)\b/gi, '')
+    .replace(/(?:^|\s)(?:rp|rb|k|ribu|jt|juta)(?:\s|$)/gi, ' ')
+    .replace(/[-+]/g, ' ')
     .trim()
     .replace(/\s+/g, ' ');
 
