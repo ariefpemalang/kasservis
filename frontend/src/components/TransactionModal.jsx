@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { getStoredCategories, subscribeToCategories } from '../utils/categories';
 import { parseSmartInput } from '../utils/aiParser';
+import { getLocalTodayString } from '../utils/format';
 import { 
   X, 
   Mic, 
@@ -49,7 +50,7 @@ export default function TransactionModal({
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('');
   const [notes, setNotes] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(getLocalTodayString());
   const [receiptUrl, setReceiptUrl] = useState('');
   
   // State Bilah AI
@@ -93,7 +94,7 @@ export default function TransactionModal({
       setAmount(editingTx.amount.toString());
       setCategory(editingTx.category);
       setNotes(editingTx.notes || '');
-      setDate(editingTx.date ? editingTx.date.slice(0, 10) : new Date().toISOString().slice(0, 10));
+      setDate(editingTx.date ? editingTx.date.slice(0, 10) : getLocalTodayString());
       setReceiptUrl(editingTx.receipt_url || '');
     } else {
       if (currentBook === 'PRIBADI') {
@@ -108,7 +109,7 @@ export default function TransactionModal({
       setAmount('');
       setCategory('');
       setNotes('');
-      setDate(new Date().toISOString().slice(0, 10));
+      setDate(getLocalTodayString());
       setReceiptUrl('');
       setAiText('');
     }

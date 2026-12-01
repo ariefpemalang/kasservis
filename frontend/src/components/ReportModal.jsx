@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
-import { formatRupiah, formatDate, formatDateTime } from '../utils/format';
+import { formatRupiah, formatDate, formatDateTime, getMonthRangeLocal, getLocalTodayString } from '../utils/format';
 import { 
   X, 
   Printer, 
@@ -29,12 +29,10 @@ export default function ReportModal({ isOpen, onClose, transactions: initialTran
   const [selectedBook, setSelectedBook] = useState(initialBook || 'ALL');
   const [periodPreset, setPeriodPreset] = useState('THIS_MONTH'); // THIS_MONTH, LAST_MONTH, ALL, CUSTOM
   
-  // Tanggal default bulan ini
+  // Tanggal default bulan ini (menggunakan waktu lokal agar tidak bergeser mundur oleh UTC)
   const getInitialDates = () => {
     const now = new Date();
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
-    return { firstDay, lastDay };
+    return getMonthRangeLocal(now.getFullYear(), now.getMonth());
   };
 
   const [startDate, setStartDate] = useState(getInitialDates().firstDay);
@@ -42,6 +40,15 @@ export default function ReportModal({ isOpen, onClose, transactions: initialTran
 
   const [dataList, setDataList] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  // Perbarui rentang tanggal saat modal dibuka agar selalu akurat mengikuti hari ini
+  useEffect(() => {
+    if (isOpen && periodPreset === 'THIS_MONTH') {
+      const { firstDay, lastDay } = getInitialDates();
+      setStartDate(firstDay);
+      setEndDate(lastDay);
+    }
+  }, [isOpen]);
 
   // Sesuaikan hak akses role
   useEffect(() => {
@@ -56,13 +63,11 @@ export default function ReportModal({ isOpen, onClose, transactions: initialTran
     const now = new Date();
 
     if (preset === 'THIS_MONTH') {
-      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+      const { firstDay, lastDay } = getMonthRangeLocal(now.getFullYear(), now.getMonth());
       setStartDate(firstDay);
       setEndDate(lastDay);
     } else if (preset === 'LAST_MONTH') {
-      const firstDay = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().slice(0, 10);
-      const lastDay = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().slice(0, 10);
+      const { firstDay, lastDay } = getMonthRangeLocal(now.getFullYear(), now.getMonth() - 1);
       setStartDate(firstDay);
       setEndDate(lastDay);
     } else if (preset === 'ALL') {
@@ -75,18 +80,32 @@ export default function ReportModal({ isOpen, onClose, transactions: initialTran
   useEffect(() => {
     if (!isOpen) return;
 
+    const filterFallback = (list) => {
+      return (list || []).filter((t) => {
+        if (isKasir && t.book !== 'WIFI') return false;
+        if (isTeknisi && t.book !== 'SERVIS') return false;
+        if (!isKasir && !isTeknisi && selectedBook && selectedBook !== 'ALL' && t.book !== selectedBook) return false;
+        const dStr = t.date ? t.date.slice(0, 10) : '';
+        if (startDate && dStr < startDate) return false;
+        if (endDate && dStr > endDate) return false;
+        return true;
+      });
+    };
+
     const fetchReportData = async () => {
       setLoading(true);
       try {
         if (!supabase) {
-          setDataList(initialTransactions || []);
+          setDataList(filterFallback(initialTransactions));
           return;
         }
 
         let query = supabase
           .from('bukukas_transactions')
           .select('*')
-          .order('date', { ascending: false });
+          .order('date', { ascending: false })
+          .order('created_at', { ascending: false, nullsFirst: false })
+          .limit(10000);
 
         if (isKasir) {
           query = query.eq('book', 'WIFI');
@@ -108,7 +127,7 @@ export default function ReportModal({ isOpen, onClose, transactions: initialTran
         setDataList(data || []);
       } catch (err) {
         console.error('Error fetching report data:', err);
-        setDataList(initialTransactions || []);
+        setDataList(filterFallback(initialTransactions));
       } finally {
         setLoading(false);
       }
@@ -198,7 +217,7 @@ export default function ReportModal({ isOpen, onClose, transactions: initialTran
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Laporan_Kategori_${selectedBook}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `Laporan_Kategori_${selectedBook}_${getLocalTodayString()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -232,7 +251,7 @@ export default function ReportModal({ isOpen, onClose, transactions: initialTran
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Rincian_Transaksi_${selectedBook}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `Rincian_Transaksi_${selectedBook}_${getLocalTodayString()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
