@@ -16,6 +16,7 @@ import { getCurrentTheme, getStoredPribadiTheme, savePribadiTheme } from './util
 import { getStoredFontSize, applyFontSize } from './utils/fontSize';
 import { initCategoryRealtime, fetchRemoteCategories } from './utils/categories';
 import { initKeywordsRealtime } from './utils/aiKeywords';
+import { getMonthRangeLocal } from './utils/format';
 
 export default function App() {
   const { user, profile, loading: authLoading, isOwner, isKasir, isTeknisi } = useAuth();
@@ -54,26 +55,18 @@ export default function App() {
 
   const [filterType, setFilterType] = useState('ALL'); // ALL, INCOME, EXPENSE
   const [search, setSearch] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const initialRange = getMonthRangeLocal(now.getFullYear(), now.getMonth());
+  const [startDate, setStartDate] = useState(initialRange.firstDay);
+  const [endDate, setEndDate] = useState(initialRange.lastDay);
 
   // Mengatur startDate & endDate otomatis berdasarkan bulan yang dipilih
   const handleChangeMonth = (year, month) => {
     setSelectedYear(year);
     setSelectedMonth(month);
-    const lastDay = new Date(year, month, 0).getDate();
-    setStartDate(`${year}-${String(month).padStart(2, '0')}-01`);
-    setEndDate(`${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`);
+    const { firstDay, lastDay } = getMonthRangeLocal(year, month - 1);
+    setStartDate(firstDay);
+    setEndDate(lastDay);
   };
-
-  // Set rentang tanggal bulan berjalan saat pertama load
-  useEffect(() => {
-    const y = now.getFullYear();
-    const m = now.getMonth() + 1;
-    const lastDay = new Date(y, m, 0).getDate();
-    setStartDate(`${y}-${String(m).padStart(2, '0')}-01`);
-    setEndDate(`${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`);
-  }, []);
 
   const [transactions, setTransactions] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -146,16 +139,17 @@ export default function App() {
 
       setTransactions(data || []);
 
-      // Hitung ringkasan dinamis dari tabel bukukas_transactions
+      // Hitung ringkasan per bulan yang dipilih + akumulasi saldo dari bulan sebelumnya
       const { data: allTx, error: sumErr } = await supabase
         .from('bukukas_transactions')
-        .select('book, type, amount, date');
+        .select('book, type, amount, date')
+        .limit(10000);
 
       if (!sumErr && allTx) {
         const calc = {
-          WIFI: { totalIncome: 0, totalExpense: 0, balance: 0 },
-          SERVIS: { totalIncome: 0, totalExpense: 0, balance: 0 },
-          PRIBADI: { totalIncome: 0, totalExpense: 0, balance: 0 }
+          WIFI: { totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 },
+          SERVIS: { totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 },
+          PRIBADI: { totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 }
         };
 
         allTx.forEach((t) => {
@@ -163,14 +157,27 @@ export default function App() {
           const targetBook = t.book || 'PRIBADI';
           const isInc = t.type === 'INCOME' || t.type === 'in';
           const isExp = t.type === 'EXPENSE' || t.type === 'out';
+          const txDate = t.date ? t.date.slice(0, 10) : '';
 
-          if (calc[targetBook]) {
+          if (!calc[targetBook]) return;
+
+          if (startDate && txDate && txDate < startDate) {
+            // Transaksi bulan-bulan sebelumnya -> masuk ke Saldo Awal / Saldo Bulan Sebelumnya
+            if (isInc) calc[targetBook].prevBalance += amt;
+            else if (isExp) calc[targetBook].prevBalance -= amt;
+          } else if ((!startDate || !txDate || txDate >= startDate) && (!endDate || !txDate || txDate <= endDate)) {
+            // Transaksi di bulan yang dipilih -> masuk ke Pemasukan & Pengeluaran bulan ini
             if (isInc) calc[targetBook].totalIncome += amt;
             else if (isExp) calc[targetBook].totalExpense += amt;
-            calc[targetBook].balance = calc[targetBook].totalIncome - calc[targetBook].totalExpense;
           }
+          // Transaksi masa depan (txDate > endDate) tidak dimasukkan ke bulan yang sedang dilihat
         });
 
+        ['WIFI', 'SERVIS', 'PRIBADI'].forEach((b) => {
+          calc[b].balance = calc[b].prevBalance + calc[b].totalIncome - calc[b].totalExpense;
+        });
+
+        const grandPrevBalance = calc.WIFI.prevBalance + calc.SERVIS.prevBalance + calc.PRIBADI.prevBalance;
         const grandIncome = calc.WIFI.totalIncome + calc.SERVIS.totalIncome + calc.PRIBADI.totalIncome;
         const grandExpense = calc.WIFI.totalExpense + calc.SERVIS.totalExpense + calc.PRIBADI.totalExpense;
 
@@ -179,7 +186,8 @@ export default function App() {
           grandTotal: {
             totalIncome: grandIncome,
             totalExpense: grandExpense,
-            balance: grandIncome - grandExpense
+            prevBalance: grandPrevBalance,
+            balance: grandPrevBalance + grandIncome - grandExpense
           }
         });
       }

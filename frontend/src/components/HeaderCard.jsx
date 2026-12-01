@@ -54,16 +54,19 @@ export default function HeaderCard({
   let totalIncome = 0;
   let totalExpense = 0;
   let balance = 0;
+  let prevBalance = 0;
 
   if (summary) {
     if (currentBook === 'ALL' && summary.grandTotal) {
       totalIncome = summary.grandTotal.totalIncome;
       totalExpense = summary.grandTotal.totalExpense;
       balance = summary.grandTotal.balance;
+      prevBalance = summary.grandTotal.prevBalance || 0;
     } else if (summary.books && summary.books[currentBook]) {
       totalIncome = summary.books[currentBook].totalIncome;
       totalExpense = summary.books[currentBook].totalExpense;
       balance = summary.books[currentBook].balance;
+      prevBalance = summary.books[currentBook].prevBalance || 0;
     }
   }
 
@@ -191,6 +194,11 @@ export default function HeaderCard({
             <p className="text-base font-semibold text-white tracking-tight mt-0.5">
               {formatNumberOnly(balance)}
             </p>
+            {prevBalance !== 0 && (
+              <p className="text-[9px] text-white/80 leading-none mt-0.5 truncate">
+                Bln lalu: {prevBalance > 0 ? '+' : ''}{formatNumberOnly(prevBalance)}
+              </p>
+            )}
           </div>
         </div>
 
