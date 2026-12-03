@@ -187,6 +187,11 @@ export default function HeaderCard({
             <p className="text-base font-semibold text-white tracking-tight mt-0.5">
               {formatNumberOnly(totalIncome)}
             </p>
+            {prevBalance > 0 && (
+              <p className="text-[9px] text-white/80 leading-none mt-0.5 truncate">
+                +Saldo lalu: {formatNumberOnly(prevBalance)}
+              </p>
+            )}
           </div>
 
           <div>
@@ -194,9 +199,9 @@ export default function HeaderCard({
             <p className="text-base font-semibold text-white tracking-tight mt-0.5">
               {formatNumberOnly(balance)}
             </p>
-            {prevBalance !== 0 && (
+            {prevBalance < 0 && (
               <p className="text-[9px] text-white/80 leading-none mt-0.5 truncate">
-                Bln lalu: {prevBalance > 0 ? '+' : ''}{formatNumberOnly(prevBalance)}
+                Defisit lalu: {formatNumberOnly(prevBalance)}
               </p>
             )}
           </div>

@@ -13,6 +13,22 @@ export const formatLocalYMD = (dateObj) => {
 
 export const getLocalTodayString = () => formatLocalYMD(new Date());
 
+export const getLocalTimeString = (dateObj = new Date()) => {
+  const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+  if (isNaN(d.getTime())) {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  }
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+export const buildCreatedAtISO = (dateStr, timeStr, second = 0) => {
+  const [y, m, d] = (dateStr || getLocalTodayString()).split('-').map(Number);
+  const [hh, mm] = (timeStr || '00:00').split(':').map(Number);
+  const localDateObj = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, second || 0);
+  return localDateObj.toISOString();
+};
+
 export const getMonthRangeLocal = (year, monthIndex) => {
   const firstDay = formatLocalYMD(new Date(year, monthIndex, 1));
   const lastDay = formatLocalYMD(new Date(year, monthIndex + 1, 0));

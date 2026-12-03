@@ -147,9 +147,9 @@ export default function App() {
 
       if (!sumErr && allTx) {
         const calc = {
-          WIFI: { totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 },
-          SERVIS: { totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 },
-          PRIBADI: { totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 }
+          WIFI: { rawIncome: 0, totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 },
+          SERVIS: { rawIncome: 0, totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 },
+          PRIBADI: { rawIncome: 0, totalIncome: 0, totalExpense: 0, prevBalance: 0, balance: 0 }
         };
 
         allTx.forEach((t) => {
@@ -162,32 +162,36 @@ export default function App() {
           if (!calc[targetBook]) return;
 
           if (startDate && txDate && txDate < startDate) {
-            // Transaksi bulan-bulan sebelumnya -> masuk ke Saldo Awal / Saldo Bulan Sebelumnya
+            // Transaksi bulan-bulan sebelumnya -> masuk ke Saldo Bulan Sebelumnya
             if (isInc) calc[targetBook].prevBalance += amt;
             else if (isExp) calc[targetBook].prevBalance -= amt;
           } else if ((!startDate || !txDate || txDate >= startDate) && (!endDate || !txDate || txDate <= endDate)) {
             // Transaksi di bulan yang dipilih -> masuk ke Pemasukan & Pengeluaran bulan ini
-            if (isInc) calc[targetBook].totalIncome += amt;
+            if (isInc) calc[targetBook].rawIncome += amt;
             else if (isExp) calc[targetBook].totalExpense += amt;
           }
           // Transaksi masa depan (txDate > endDate) tidak dimasukkan ke bulan yang sedang dilihat
         });
 
         ['WIFI', 'SERVIS', 'PRIBADI'].forEach((b) => {
-          calc[b].balance = calc[b].prevBalance + calc[b].totalIncome - calc[b].totalExpense;
+          // Sisa saldo bulan sebelumnya (jika positif) otomatis ditambahkan menjadi Pemasukan bulan ini
+          const carryOver = calc[b].prevBalance > 0 ? calc[b].prevBalance : 0;
+          calc[b].totalIncome = calc[b].rawIncome + carryOver;
+          calc[b].balance = calc[b].prevBalance + calc[b].rawIncome - calc[b].totalExpense;
         });
 
         const grandPrevBalance = calc.WIFI.prevBalance + calc.SERVIS.prevBalance + calc.PRIBADI.prevBalance;
-        const grandIncome = calc.WIFI.totalIncome + calc.SERVIS.totalIncome + calc.PRIBADI.totalIncome;
+        const grandRawIncome = calc.WIFI.rawIncome + calc.SERVIS.rawIncome + calc.PRIBADI.rawIncome;
         const grandExpense = calc.WIFI.totalExpense + calc.SERVIS.totalExpense + calc.PRIBADI.totalExpense;
+        const grandCarryOver = grandPrevBalance > 0 ? grandPrevBalance : 0;
 
         setSummary({
           books: calc,
           grandTotal: {
-            totalIncome: grandIncome,
+            totalIncome: grandRawIncome + grandCarryOver,
             totalExpense: grandExpense,
             prevBalance: grandPrevBalance,
-            balance: grandPrevBalance + grandIncome - grandExpense
+            balance: grandPrevBalance + grandRawIncome - grandExpense
           }
         });
       }

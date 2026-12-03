@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { getStoredCategories, subscribeToCategories } from '../utils/categories';
 import { parseSmartInput } from '../utils/aiParser';
-import { getLocalTodayString } from '../utils/format';
+import { getLocalTodayString, getLocalTimeString, buildCreatedAtISO } from '../utils/format';
 import { 
   X, 
   Mic, 
@@ -11,6 +11,8 @@ import {
   Camera, 
   Check, 
   ArrowRight,
+  Calendar,
+  Clock,
   Coffee,
   Receipt,
   PiggyBank,
@@ -51,6 +53,7 @@ export default function TransactionModal({
   const [category, setCategory] = useState('');
   const [notes, setNotes] = useState('');
   const [date, setDate] = useState(getLocalTodayString());
+  const [time, setTime] = useState(getLocalTimeString());
   const [receiptUrl, setReceiptUrl] = useState('');
   
   // State Bilah AI
@@ -95,6 +98,17 @@ export default function TransactionModal({
       setCategory(editingTx.category);
       setNotes(editingTx.notes || '');
       setDate(editingTx.date ? editingTx.date.slice(0, 10) : getLocalTodayString());
+
+      // Ambil jam dari created_at atau ID trx-<timestamp>
+      let initialTime = getLocalTimeString();
+      if (editingTx.created_at) {
+        initialTime = getLocalTimeString(new Date(editingTx.created_at));
+      } else if (editingTx.id && typeof editingTx.id === 'string' && editingTx.id.startsWith('trx-')) {
+        const ts = parseInt(editingTx.id.replace('trx-', ''), 10);
+        if (!isNaN(ts)) initialTime = getLocalTimeString(new Date(ts));
+      }
+      setTime(initialTime);
+
       setReceiptUrl(editingTx.receipt_url || '');
     } else {
       if (currentBook === 'PRIBADI') {
@@ -110,6 +124,7 @@ export default function TransactionModal({
       setCategory('');
       setNotes('');
       setDate(getLocalTodayString());
+      setTime(getLocalTimeString());
       setReceiptUrl('');
       setAiText('');
     }
@@ -285,6 +300,11 @@ export default function TransactionModal({
 
     setLoading(true);
     try {
+      const nowSeconds = new Date().getSeconds();
+      const computedCreatedAt = (!editingTx && date === getLocalTodayString() && time === getLocalTimeString())
+        ? new Date().toISOString()
+        : buildCreatedAtISO(date, time, nowSeconds);
+
       const payload = {
         type: dbType,
         amount: finalAmount,
@@ -296,7 +316,7 @@ export default function TransactionModal({
         receipt_url: receiptUrl || null,
         user_id: user?.id,
         user_name: profile?.name || 'User',
-        created_at: editingTx?.created_at || new Date().toISOString()
+        created_at: computedCreatedAt
       };
 
       if (editingTx) {
@@ -418,6 +438,10 @@ export default function TransactionModal({
     setLoading(true);
     try {
       const dbType = type === 'INCOME' ? 'in' : 'out';
+      const nowSeconds = new Date().getSeconds();
+      const computedCreatedAt = (!editingTx && date === getLocalTodayString() && time === getLocalTimeString())
+        ? new Date().toISOString()
+        : buildCreatedAtISO(date, time, nowSeconds);
 
       const payload = {
         type: dbType,
@@ -430,7 +454,7 @@ export default function TransactionModal({
         receipt_url: receiptUrl || null,
         user_id: user?.id,
         user_name: profile?.name || 'User',
-        created_at: editingTx?.created_at || new Date().toISOString()
+        created_at: computedCreatedAt
       };
 
       if (editingTx) {
@@ -546,6 +570,29 @@ export default function TransactionModal({
                 <Check className="w-3 h-3" /> Ada Struk
               </span>
             )}
+          </div>
+
+          {/* Pilih Tanggal & Jam Transaksi */}
+          <div className="mt-2.5 flex items-center justify-center gap-2">
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-700 font-medium cursor-pointer hover:bg-slate-200/70 transition">
+              <Calendar className="w-3.5 h-3.5 text-slate-500" />
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
+              />
+            </label>
+
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-700 font-medium cursor-pointer hover:bg-slate-200/70 transition">
+              <Clock className="w-3.5 h-3.5 text-slate-500" />
+              <input
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
+              />
+            </label>
           </div>
 
           {error && (
